@@ -51,7 +51,7 @@
     "src/features/polls.rs": 1306,
     "src/features/rotate_key.rs": 970,
     "src/features/scheduled.rs": 2456,
-    "src/features/signal.rs": 2943,
+    "src/features/signal.rs": 2941,
     "src/handlers/call.rs": 5750,
     "src/handlers/ib.rs": 2454,
     "src/handlers/message.rs": 1421,

@@ -11,7 +11,7 @@ use wacore::libsignal::protocol::{
 };
 use wacore::message_processing::EncType;
 use wacore::messages::MessageUtils;
-use wacore::types::jid::{JidExt, make_sender_key_name, pq_session_address};
+use wacore::types::jid::{JidExt, make_sender_key_name, pq_session_address, same_account_user};
 use wacore_binary::Node;
 use wacore_binary::{Jid, JidExt as _};
 
@@ -899,6 +899,18 @@ impl Client {
 /// Identifier convention for a WhatsApp numeric security code.
 pub use wacore::identity_verification::SecurityCodeVersion;
 
+/// Whether a device `j` in a security-code device list is one of our own devices.
+///
+/// Phone numbers and LIDs are separate namespaces, so a peer device whose LID
+/// shares digits with our phone number, or whose phone number shares digits
+/// with our LID, belongs to someone else.
+fn is_own_security_code_device(own_pn: Option<&Jid>, own_lid: Option<&Jid>, j: &Jid) -> bool {
+    own_pn
+        .into_iter()
+        .chain(own_lid)
+        .any(|own| own.device == j.device && same_account_user(own, j))
+}
+
 impl Signal<'_> {
     /// Fetch a complete device list and return the chat's 60-digit security code.
     ///
@@ -955,13 +967,8 @@ impl Signal<'_> {
                 "primary device is missing".into(),
             ));
         }
-        let is_own_device = |j: &Jid| {
-            device
-                .pn
-                .iter()
-                .chain(device.lid.iter())
-                .any(|own| own.device == j.device && own.is_same_user_as(j))
-        };
+        let is_own_device =
+            |j: &Jid| is_own_security_code_device(device.pn.as_ref(), device.lid.as_ref(), j);
         let mut session_devices: Vec<_> = own_devices
             .iter()
             .chain(&peer_devices)
@@ -1001,7 +1008,7 @@ impl Signal<'_> {
                 }
             }
         }
-        if peer_address.is_same_user_as(&own_address) {
+        if same_account_user(&peer_address, &own_address) {
             peer_keys.clone_from(&own_keys);
         }
         let local_identifier;
@@ -2212,17 +2219,6 @@ mod tests {
             "seeded sessions must not need an encrypt IQ"
         );
     }
-
-    #[tokio::test]
-    async fn security_code_v3_succeeds_after_complete_refresh() {
-        security_code_success(SecurityCodeVersion::V3).await;
-    }
-
-    #[tokio::test]
-    async fn security_code_v4_succeeds_after_complete_refresh() {
-        security_code_success(SecurityCodeVersion::V4).await;
-    }
-
     fn peer_prekey_bundle(registration_id: u32, device_id: u32) -> PreKeyBundle {
         use wacore::libsignal::protocol::IdentityKeyPair;
 
@@ -2940,4 +2936,6 @@ mod tests {
         assert_eq!(decoded.chain_id(), 7);
         assert_eq!(decoded.signing_key(), &signing.public_key);
     }
+
+    mod security_code_namespace_tests;
 }
